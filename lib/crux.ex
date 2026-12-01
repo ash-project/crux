@@ -158,7 +158,7 @@ defmodule Crux do
 
   def decision_tree(formula, opts) do
     sorter = Keyword.get(opts, :sorter, &<=/2)
-    variables = formula.bindings |> Map.values() |> Enum.sort(sorter)
+    variables = :lists.sort(sorter, Map.values(formula.bindings))
     scenarios = satisfying_scenarios(formula, opts)
     build_decision_tree(variables, [], scenarios, opts)
   end
@@ -207,20 +207,26 @@ defmodule Crux do
     original_cnf = formula.cnf
     negation_encoding = build_negation_encoding(formula)
 
-    formula
-    |> enumerate_dimacs_scenarios(original_cnf, negation_encoding, [])
-    |> Enum.uniq()
-    |> Enum.map(&validate_assignments(&1, opts))
-    |> Enum.flat_map(fn
-      {:ok, scenario} -> [Map.new(scenario)]
-      {:error, :unsatisfiable} -> []
-    end)
+    scenarios =
+      formula
+      |> enumerate_dimacs_scenarios(original_cnf, negation_encoding, [])
+      |> Crux.Lists.uniq()
+
+    :lists.flatmap(
+      fn scenario ->
+        case validate_assignments(scenario, opts) do
+          {:ok, scenario} -> [:maps.from_list(scenario)]
+          {:error, :unsatisfiable} -> []
+        end
+      end,
+      scenarios
+    )
   end
 
   @doc """
   Validates a collection of variable assignments using domain knowledge.
 
-  Takes an enumerable of `{variable, boolean()}` pairs and validates them using
+  Takes a list or map of `{variable, boolean()}` pairs and validates them using
   the provided conflict and implication callbacks. Variables are processed in
   sorted order.
 
@@ -230,7 +236,7 @@ defmodule Crux do
 
   ## Parameters
 
-  - `assignments` - An enumerable of `{variable, boolean()}` pairs
+  - `assignments` - A list or map of `{variable, boolean()}` pairs
   - `opts` - Options containing `:sorter`, `:conflicts?`, and `:implies?` callbacks
 
   ## Examples
@@ -248,40 +254,44 @@ defmodule Crux do
       {:ok, [a: true]}
 
   """
-  @spec validate_assignments(Enumerable.t({variable, boolean()}), opts(variable)) ::
+  @spec validate_assignments([{variable, boolean()}] | %{variable => boolean()}, opts(variable)) ::
           {:ok, [{variable, boolean()}]} | {:error, :unsatisfiable}
         when variable: term()
   def validate_assignments(assignments, opts \\ []) do
     sorter = Keyword.get(opts, :sorter, &<=/2)
     implies? = Keyword.get(opts, :implies?, fn _, _ -> false end)
+    assignments = if is_map(assignments), do: :maps.to_list(assignments), else: assignments
 
-    assignments
-    |> Enum.sort_by(&elem(&1, 0), sorter)
-    |> Enum.reduce_while({:ok, []}, fn {variable, value} = assignment, {:ok, acc} ->
-      case validate_assignment(acc, assignment, opts) do
-        :implied ->
-          {:cont, {:ok, acc}}
+    fn {left, _}, {right, _} -> sorter.(left, right) end
+    |> :lists.sort(assignments)
+    |> validate_sorted_assignments([], implies?, opts)
+  end
 
-        :conflict ->
-          {:halt, {:error, :unsatisfiable}}
+  defp validate_sorted_assignments([], acc, _implies?, _opts), do: {:ok, :lists.reverse(acc)}
 
-        :ok ->
-          acc = if value, do: drop_implied_by(acc, variable, implies?), else: acc
-          {:cont, {:ok, [{variable, value} | acc]}}
-      end
-    end)
-    |> case do
-      {:ok, filtered_assignments} -> {:ok, Enum.reverse(filtered_assignments)}
-      error -> error
+  defp validate_sorted_assignments([{variable, value} = assignment | rest], acc, implies?, opts) do
+    case validate_assignment(acc, assignment, opts) do
+      :implied ->
+        validate_sorted_assignments(rest, acc, implies?, opts)
+
+      :conflict ->
+        {:error, :unsatisfiable}
+
+      :ok ->
+        acc = if value, do: drop_implied_by(acc, variable, implies?), else: acc
+        validate_sorted_assignments(rest, [{variable, value} | acc], implies?, opts)
     end
   end
 
   # Drops kept true assignments implied by the newly kept true `variable`
   defp drop_implied_by(kept_assignments, variable, implies?) do
-    Enum.reject(kept_assignments, fn
-      {kept_var, true} -> implies?.(variable, kept_var)
-      _ -> false
-    end)
+    :lists.filter(
+      fn
+        {kept_var, true} -> not implies?.(variable, kept_var)
+        _ -> true
+      end,
+      kept_assignments
+    )
   end
 
   @spec enumerate_dimacs_scenarios(Formula.t(variable), Formula.cnf(), negation_encoding(), [
@@ -321,13 +331,16 @@ defmodule Crux do
   # We only include variables from the formula bindings to avoid auxiliary SAT variables.
   @spec cube_from_model([Formula.literal()], [Formula.literal()]) :: [Formula.literal()]
   defp cube_from_model(solver_model, variable_ids) do
-    Enum.flat_map(variable_ids, fn var_id ->
-      cond do
-        var_id in solver_model -> [var_id]
-        -var_id in solver_model -> [-var_id]
-        true -> []
-      end
-    end)
+    :lists.flatmap(
+      fn var_id ->
+        cond do
+          :lists.member(var_id, solver_model) -> [var_id]
+          :lists.member(-var_id, solver_model) -> [-var_id]
+          true -> []
+        end
+      end,
+      variable_ids
+    )
   end
 
   # Removes unnecessary literals from a satisfying assignment cube.
@@ -337,15 +350,19 @@ defmodule Crux do
           Formula.literal()
         ]
   defp minimize_cube_dimacs(original_cnf, negation_encoding, cube) do
-    Enum.reduce(cube, cube, fn literal, current_cube ->
-      trial_cube = List.delete(current_cube, literal)
+    :lists.foldl(
+      fn literal, current_cube ->
+        trial_cube = :lists.delete(literal, current_cube)
 
-      if implies_formula?(trial_cube, original_cnf, negation_encoding) do
-        trial_cube
-      else
-        current_cube
-      end
-    end)
+        if implies_formula?(trial_cube, original_cnf, negation_encoding) do
+          trial_cube
+        else
+          current_cube
+        end
+      end,
+      cube,
+      cube
+    )
   end
 
   # Tests whether a set of assumptions logically implies the original formula.
@@ -360,7 +377,7 @@ defmodule Crux do
       true
     else
       query_cnf =
-        Enum.map(assumptions, &[&1]) ++
+        :lists.map(&[&1], assumptions) ++
           [selector_vars] ++
           encoding_clauses
 
@@ -387,8 +404,8 @@ defmodule Crux do
           cnf
 
         _ ->
-          definition_set = MapSet.new(definitions)
-          Enum.reject(cnf, &MapSet.member?(definition_set, &1))
+          definition_set = Crux.Lists.set(definitions)
+          :lists.filter(&(not is_map_key(definition_set, &1)), cnf)
       end
 
     max_variable_id = Formula.max_variable_id(cnf)
@@ -396,14 +413,15 @@ defmodule Crux do
 
     first_selector = max_variable_id + 1
     last_selector = max_variable_id + clause_count
-    selector_vars = Enum.to_list(first_selector..last_selector//1)
+    selector_vars = :lists.seq(first_selector, last_selector)
 
     encoding_clauses =
-      assertions
-      |> Enum.zip(selector_vars)
-      |> Enum.flat_map(fn {clause, selector_var} ->
-        Enum.map(clause, fn literal -> [-selector_var, -literal] end)
-      end)
+      :lists.flatmap(
+        fn {clause, selector_var} ->
+          :lists.map(fn literal -> [-selector_var, -literal] end, clause)
+        end,
+        :lists.zip(assertions, selector_vars)
+      )
 
     %{selectors: selector_vars, gadget_clauses: encoding_clauses ++ definitions}
   end
@@ -415,7 +433,7 @@ defmodule Crux do
           Formula.t(variable)
         when variable: term()
   defp add_blocking_clause_dimacs(%Formula{} = formula, minimized_cube) do
-    blocking_clause = Enum.map(minimized_cube, &(-&1))
+    blocking_clause = :lists.map(&(-&1), minimized_cube)
     %{formula | cnf: [blocking_clause | formula.cnf]}
   end
 
@@ -427,19 +445,23 @@ defmodule Crux do
     # Tseitin-encoded formulas include auxiliary variable ids in the
     # solver's model. Those ids are absent from `bindings`, so we silently
     # drop them — only user-supplied variables appear in returned scenarios.
-    Enum.reduce(scenario, %{}, fn literal, acc ->
-      {id, value} =
-        if literal > 0 do
-          {literal, true}
-        else
-          {-literal, false}
-        end
+    :lists.foldl(
+      fn literal, acc ->
+        {id, value} =
+          if literal > 0 do
+            {literal, true}
+          else
+            {-literal, false}
+          end
 
-      case bindings do
-        %{^id => variable} -> Map.put(acc, variable, value)
-        _ -> acc
-      end
-    end)
+        case bindings do
+          %{^id => variable} -> Map.put(acc, variable, value)
+          _ -> acc
+        end
+      end,
+      %{},
+      scenario
+    )
   end
 
   # Builds a decision tree by filtering pre-computed satisfying scenarios.
@@ -456,7 +478,7 @@ defmodule Crux do
   defp build_decision_tree(_vars, _path, [], _opts), do: false
 
   defp build_decision_tree(vars, path, scenarios, opts) do
-    if Enum.any?(scenarios, &covered_by_path?(&1, path)) do
+    if :lists.any(&covered_by_path?(&1, path), scenarios) do
       true
     else
       case vars do
@@ -512,14 +534,18 @@ defmodule Crux do
         ]
         when variable: term()
   defp filter_and_strip(scenarios, variable, value) do
-    Enum.reduce(scenarios, [], fn scenario, acc ->
-      case scenario do
-        %{^variable => ^value} -> [Map.delete(scenario, variable) | acc]
-        %{^variable => other} when other != value -> acc
-        # don’t-care
-        _missing -> [scenario | acc]
-      end
-    end)
+    :lists.foldl(
+      fn scenario, acc ->
+        case scenario do
+          %{^variable => ^value} -> [Map.delete(scenario, variable) | acc]
+          %{^variable => other} when other != value -> acc
+          # don’t-care
+          _missing -> [scenario | acc]
+        end
+      end,
+      [],
+      scenarios
+    )
   end
 
   # Returns true if the current path covers all variable assignments in the scenario.
@@ -527,13 +553,17 @@ defmodule Crux do
   @spec covered_by_path?(%{variable => boolean()}, [{variable, boolean()}]) :: boolean()
         when variable: term()
   defp covered_by_path?(scenario, path) do
-    path_map = Map.new(path)
-    Enum.all?(scenario, fn {variable, value} -> Map.get(path_map, variable) == value end)
+    path_map = :maps.from_list(path)
+
+    :lists.all(
+      fn {variable, value} -> Map.get(path_map, variable) == value end,
+      :maps.to_list(scenario)
+    )
   end
 
   # Validates a single variable assignment against existing assignments
   @spec validate_assignment(
-          Enumerable.t({variable, boolean()}),
+          [{variable, boolean()}],
           {variable, boolean()},
           opts(variable)
         ) :: :ok | :conflict | :implied
@@ -543,26 +573,41 @@ defmodule Crux do
     implies? = Keyword.get(opts, :implies?, fn _, _ -> false end)
 
     # Extract variables that are set to true in existing assignments
-    true_vars = for {var, true} <- existing_assignments, do: var
-    false_vars = for {var, false} <- existing_assignments, do: var
+    true_vars =
+      :lists.flatmap(
+        fn
+          {var, true} -> [var]
+          _ -> []
+        end,
+        existing_assignments
+      )
+
+    false_vars =
+      :lists.flatmap(
+        fn
+          {var, false} -> [var]
+          _ -> []
+        end,
+        existing_assignments
+      )
 
     cond do
       # Reverse implication conflict: this variable implies an existing false variable
-      value and Enum.any?(false_vars, &implies?.(variable, &1)) ->
+      value and :lists.any(&implies?.(variable, &1), false_vars) ->
         :conflict
 
       # Forward implication: Check if any existing true variable implies this variable
-      value and Enum.any?(true_vars, &implies?.(&1, variable)) ->
+      value and :lists.any(&implies?.(&1, variable), true_vars) ->
         :implied
 
       # Backward implication conflict: If this variable is false, check if any existing
       # true variable implies this variable (which would be a conflict)
-      not value and Enum.any?(true_vars, &implies?.(&1, variable)) ->
+      not value and :lists.any(&implies?.(&1, variable), true_vars) ->
         :conflict
 
       # Direct conflict: Check if this variable (when true) conflicts with existing assignments
       # (check both directions for user convenience)
-      value and Enum.any?(true_vars, &(conflicts?.(&1, variable) or conflicts?.(variable, &1))) ->
+      value and :lists.any(&(conflicts?.(&1, variable) or conflicts?.(variable, &1)), true_vars) ->
         :conflict
 
       true ->

@@ -902,11 +902,7 @@ defmodule Crux.Expression do
   """
   @spec at_most_one([variable]) :: t(variable) when variable: term()
   def at_most_one(variables) do
-    simplify(
-      for a <- variables, b <- variables, a != b and a < b, reduce: true do
-        acc -> b(acc and nand(a, b))
-      end
-    )
+    simplify(reduce_ordered_pairs(variables, true, fn a, b, acc -> b(acc and nand(a, b)) end))
   end
 
   @doc """
@@ -954,14 +950,7 @@ defmodule Crux.Expression do
   """
   @spec all_or_none([variable]) :: t(variable) when variable: term()
   def all_or_none(variables) do
-    simplify(
-      for a <- variables,
-          b <- variables,
-          a != b and a < b,
-          reduce: true do
-        acc -> b(acc and xnor(a, b))
-      end
-    )
+    simplify(reduce_ordered_pairs(variables, true, fn a, b, acc -> b(acc and xnor(a, b)) end))
   end
 
   @doc """
@@ -1003,7 +992,25 @@ defmodule Crux.Expression do
   """
   @spec exactly_one([variable]) :: t(variable) when variable: term()
   def exactly_one(variables) do
-    at_least_one = Enum.reduce(variables, false, fn v, acc -> {:or, acc, v} end)
+    at_least_one = :lists.foldl(fn v, acc -> {:or, acc, v} end, false, variables)
     simplify({:and, at_least_one, at_most_one(variables)})
+  end
+
+  # Folds `fun` over every pair `{a, b}` of `variables` with `a < b`, with
+  # `a` in the outer loop and `b` in the inner one, both in list order.
+  @spec reduce_ordered_pairs([variable], acc, (variable, variable, acc -> acc)) :: acc
+        when variable: term(), acc: term()
+  defp reduce_ordered_pairs(variables, acc, fun) do
+    :lists.foldl(
+      fn a, acc ->
+        :lists.foldl(
+          fn b, acc -> if a != b and a < b, do: fun.(a, b, acc), else: acc end,
+          acc,
+          variables
+        )
+      end,
+      acc,
+      variables
+    )
   end
 end

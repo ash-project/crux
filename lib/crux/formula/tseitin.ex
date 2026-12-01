@@ -60,7 +60,7 @@ defmodule Crux.Formula.Tseitin do
     {root_lit, state} = encode(expression, state)
 
     assertion = [root_lit]
-    definitions = Enum.reverse(state.definitions)
+    definitions = :lists.reverse(state.definitions)
     cnf = [assertion | definitions]
 
     %Formula{
@@ -152,6 +152,6 @@ defmodule Crux.Formula.Tseitin do
   @spec add_definitions(state(variable), [Formula.clause()]) :: state(variable)
         when variable: term()
   defp add_definitions(state, clauses) do
-    %{state | definitions: Enum.reverse(clauses, state.definitions)}
+    %{state | definitions: :lists.reverse(clauses, state.definitions)}
   end
 end

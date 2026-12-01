@@ -198,18 +198,17 @@ defmodule Crux.Formula do
       }) do
     if MapSet.size(auxiliaries) == 0 do
       # Plain CNF (e.g. hand-constructed) — walk the clauses directly.
-      cnf
-      |> Enum.map(&clause_to_expression(&1, bindings))
-      |> Enum.reduce(&b(&2 and &1))
+      join(:and, :lists.map(&clause_to_expression(&1, bindings), cnf))
     else
-      definition_set = MapSet.new(definitions)
-      assertions = Enum.reject(cnf, &MapSet.member?(definition_set, &1))
+      definition_set = Crux.Lists.set(definitions)
+      assertions = :lists.filter(&(not is_map_key(definition_set, &1)), cnf)
 
       aux_definitions = build_aux_definitions(definitions, auxiliaries)
 
-      assertions
-      |> Enum.map(&clause_to_expanded_expression(&1, aux_definitions, bindings))
-      |> Enum.reduce(&b(&2 and &1))
+      :and
+      |> join(
+        :lists.map(&clause_to_expanded_expression(&1, aux_definitions, bindings), assertions)
+      )
       |> Expression.simplify()
     end
   end
@@ -226,34 +225,52 @@ defmodule Crux.Formula do
           pos_integer() => {:and | :or, [literal()]}
         }
   defp build_aux_definitions(definitions, auxiliaries) do
-    definitions
-    |> Enum.filter(&(length(&1) >= 3))
-    |> Enum.flat_map(fn clause ->
-      max_lit =
-        Enum.max_by(clause, &abs/1)
+    long_clauses = :lists.filter(&(length(&1) >= 3), definitions)
 
-      aux_id = abs(max_lit)
+    :maps.from_list(:lists.flatmap(&aux_definition(&1, auxiliaries), long_clauses))
+  end
 
-      if MapSet.member?(auxiliaries, aux_id) do
-        others = Enum.reject(clause, &(abs(&1) == aux_id))
+  @spec aux_definition(clause(), auxiliaries()) :: [{pos_integer(), {:and | :or, [literal()]}}]
+  defp aux_definition(clause, auxiliaries) do
+    max_lit = max_by_abs(clause)
+    aux_id = abs(max_lit)
 
-        definition =
-          if max_lit > 0 do
-            # AND: long clause is (¬op_1 ∨ ¬op_2 ∨ aux); operands are
-            # the literals' negations.
-            {:and, Enum.map(others, &(-&1))}
-          else
-            # OR: long clause is (¬aux ∨ op_1 ∨ op_2); operands appear
-            # with their natural polarity.
-            {:or, others}
-          end
+    if MapSet.member?(auxiliaries, aux_id) do
+      others = :lists.filter(&(abs(&1) != aux_id), clause)
 
-        [{aux_id, definition}]
-      else
-        []
-      end
-    end)
-    |> Map.new()
+      definition =
+        if max_lit > 0 do
+          # AND: long clause is (¬op_1 ∨ ¬op_2 ∨ aux); operands are
+          # the literals' negations.
+          {:and, :lists.map(&(-&1), others)}
+        else
+          # OR: long clause is (¬aux ∨ op_1 ∨ op_2); operands appear
+          # with their natural polarity.
+          {:or, others}
+        end
+
+      [{aux_id, definition}]
+    else
+      []
+    end
+  end
+
+  # The literal with the largest absolute value, keeping the first on ties.
+  @spec max_by_abs([literal(), ...]) :: literal()
+  defp max_by_abs([first | rest]) do
+    :lists.foldl(
+      fn literal, max -> if abs(literal) > abs(max), do: literal, else: max end,
+      first,
+      rest
+    )
+  end
+
+  # Joins expressions left to right with `op`: `[a, b, c]` becomes
+  # `{op, {op, a, b}, c}`.
+  @spec join(:and | :or, [Expression.t(variable), ...]) :: Expression.t(variable)
+        when variable: term()
+  defp join(op, [first | rest]) do
+    :lists.foldl(fn expression, acc -> {op, acc, expression} end, first, rest)
   end
 
   @spec clause_to_expanded_expression(
@@ -263,9 +280,7 @@ defmodule Crux.Formula do
         ) :: Expression.t(variable)
         when variable: term()
   defp clause_to_expanded_expression(clause, aux_definitions, bindings) do
-    clause
-    |> Enum.map(&literal_to_expanded_expression(&1, aux_definitions, bindings))
-    |> Enum.reduce(&b(&2 or &1))
+    join(:or, :lists.map(&literal_to_expanded_expression(&1, aux_definitions, bindings), clause))
   end
 
   @spec literal_to_expanded_expression(
@@ -288,15 +303,11 @@ defmodule Crux.Formula do
         when variable: term()
   defp resolve_id(id, aux_definitions, bindings) do
     case Map.fetch(aux_definitions, id) do
-      {:ok, {:and, operands}} ->
-        operands
-        |> Enum.map(&literal_to_expanded_expression(&1, aux_definitions, bindings))
-        |> Enum.reduce(&b(&2 and &1))
-
-      {:ok, {:or, operands}} ->
-        operands
-        |> Enum.map(&literal_to_expanded_expression(&1, aux_definitions, bindings))
-        |> Enum.reduce(&b(&2 or &1))
+      {:ok, {op, operands}} ->
+        join(
+          op,
+          :lists.map(&literal_to_expanded_expression(&1, aux_definitions, bindings), operands)
+        )
 
       :error ->
         Map.fetch!(bindings, id)
@@ -325,12 +336,15 @@ defmodule Crux.Formula do
     variable_count = max_variable_id(clauses)
     clause_count = length(clauses)
 
-    formatted_input =
-      Enum.map_join(clauses, "\n", fn clause ->
-        Enum.join(clause, " ") <> " 0"
-      end)
+    formatted_clauses =
+      :lists.map(
+        fn clause -> [:lists.join(" ", :lists.map(&Integer.to_string/1, clause)), " 0"] end,
+        clauses
+      )
 
-    "p cnf #{variable_count} #{clause_count}\n" <> formatted_input
+    IO.iodata_to_binary([
+      "p cnf #{variable_count} #{clause_count}\n" | :lists.join("\n", formatted_clauses)
+    ])
   end
 
   # Returns the highest variable id referenced by any literal, or 0 for an
@@ -338,10 +352,7 @@ defmodule Crux.Formula do
   @doc false
   @spec max_variable_id(cnf()) :: non_neg_integer()
   def max_variable_id(cnf) do
-    cnf
-    |> List.flatten()
-    |> Enum.map(&abs/1)
-    |> then(&Enum.max([0 | &1]))
+    :lists.max([0 | :lists.map(&abs/1, :lists.flatten(cnf))])
   end
 
   @doc false
@@ -384,9 +395,7 @@ defmodule Crux.Formula do
   @spec clause_to_expression(clause(), bindings(variable)) :: Expression.t(variable)
         when variable: term()
   defp clause_to_expression(clause, bindings) do
-    clause
-    |> Enum.map(&literal_to_expression(&1, bindings))
-    |> Enum.reduce(&b(&2 or &1))
+    join(:or, :lists.map(&literal_to_expression(&1, bindings), clause))
   end
 
   @spec literal_to_expression(literal(), bindings(variable)) :: Expression.t(variable)
