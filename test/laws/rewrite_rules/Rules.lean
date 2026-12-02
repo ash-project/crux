@@ -9,8 +9,8 @@ public meta import Lean
 
 /-!
 Soundness of every pattern-matching rewrite rule. `rule_auto` unfolds a rule's
-`walk/1`, splits on each clause and `=:=` guard, and closes every branch as a
-boolean identity over the subexpressions' `ev` values.
+`walk/1`, splits one clause at a time on its pattern and `=:=` guards, and
+closes every branch as a boolean identity over the subexpressions' `ev` values.
 -/
 
 @[expose] public section
@@ -132,12 +132,47 @@ theorem Sound.ite {c : Prop} [Decidable c] {a b : Except Exception Term} {e env 
   · simp only [h, ite_true]; exact ha h
   · simp only [h, ite_false]; exact hb h
 
-/-- Proves `Sound (walk e) e env` once `walk` is unfolded. -/
-macro "rule_auto" : tactic => `(tactic| (
+theorem Sound.next {B : (Unit → Except Exception Term) → Except Exception Term}
+    {N : Unit → Except Exception Term} {e env : Term}
+    (hn : Sound (N ()) e env)
+    (hb : ∀ n : Unit → Except Exception Term, Sound (n ()) e env → Sound (B n) e env) :
+    Sound (B N) e env := hb N hn
+
+/-- Proves one clause of an unfolded `walk`, closing its fallthrough `n ()`
+by the hypothesis that the remaining clauses are sound. -/
+macro "clause_auto" : tactic => `(tactic| (
   try simp only [guard_exact3, guard_exact2, guard_exact]
   repeat' (first | (apply Sound.ite <;> intro) | split)
   all_goals (try cases_eqs)
-  all_goals (first | contradiction | (refine ⟨_, rfl, ?_⟩ <;> ev_simp <;> ev_cases))))
+  all_goals (first | assumption | contradiction | (refine ⟨_, rfl, ?_⟩ <;> ev_simp <;> ev_cases))))
+
+open Lean Elab Tactic Meta in
+/-- Proves `Sound (walk e) e env` once `walk` is unfolded. Each clause is
+translated as `(fun body next => body next) B N`, where `N` holds the remaining
+clauses. Proving `N ()` first and then `B` against an abstract fallthrough keeps
+one clause's guards out of another's branches; beta-reducing instead copies `N`
+into every failed guard and pattern, and the case splits grow exponentially in
+the number of clauses. -/
+meta partial def clausesAuto : TacticM Unit := do
+  let goal ← getMainGoal
+  let ty ← instantiateMVars (← goal.getType)
+  let r := ty.getArg! 0
+  if ty.isAppOfArity ``Sound 3 && r.getAppFn.isLambda && r.getAppNumArgs == 3 then
+    let lemma := mkApp4 (mkConst ``Sound.next) (r.getArg! 1) (r.getArg! 2) (ty.getArg! 1) (ty.getArg! 2)
+    let [hn, hb] ← goal.apply lemma | throwError "rule_auto: unexpected goals"
+    setGoals [hb]
+    evalTactic (← `(tactic| intro _ _))
+    let g ← getMainGoal
+    let t ← instantiateMVars (← g.getType)
+    setGoals [← g.change (mkApp3 t.getAppFn (t.getArg! 0).headBeta (t.getArg! 1) (t.getArg! 2))]
+    evalTactic (← `(tactic| clause_auto))
+    let t ← instantiateMVars (← hn.getType)
+    setGoals [← hn.change (mkApp3 t.getAppFn (t.getArg! 0).headBeta (t.getArg! 1) (t.getArg! 2))]
+    clausesAuto
+  else
+    evalTactic (← `(tactic| clause_auto))
+
+elab "rule_auto" : tactic => clausesAuto
 
 section
 open Elixir.Crux.Expression.RewriteRule
@@ -160,10 +195,9 @@ theorem distributivity_based_simplification_sound (e env : Term) : Sound (Distri
   rw [DistributivityBasedSimplificationLaw.«walk/1».eq_def]; rule_auto
 theorem tautology_sound (e env : Term) : Sound (TautologyLaw.«walk/1» e) e env := by
   rw [TautologyLaw.«walk/1».eq_def]; rule_auto
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 1000000 in
 theorem consensus_theorem_sound (e env : Term) : Sound (ConsensusTheorem.«walk/1» e) e env := by
   rw [ConsensusTheorem.«walk/1».eq_def]; rule_auto
-set_option maxHeartbeats 4000000 in
 theorem complement_sound (e env : Term) : Sound (ComplementLaw.«walk/1» e) e env := by
   rw [ComplementLaw.«walk/1».eq_def]; rule_auto
 theorem unit_resolution_sound (e env : Term) : Sound (UnitResolution.«walk/1» e) e env := by
