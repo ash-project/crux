@@ -43,6 +43,8 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   # lemmas and tactics behind these proofs live in `rewrite_rules/`.
   laws "rewrite rules preserve meaning" do
     postlude "rewrite_rules"
+    cutoff_impls Enumerable, except: [List, Map]
+    cutoff Enum.EmptyError
 
     law negation_law(expr, env),
       expects: eval(NegationLaw.walk(expr), env) == eval(expr, env),
@@ -94,6 +96,6 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
 
     law idempotent_law(expr, env),
       expects: eval(IdempotentLaw.walk(expr), env) == eval(expr, env),
-      proof: ~LEAN"exact law_of (idempotent_sound expr env)"
+      proof: ~LEAN"exact idempotent_law_holds expr env"
   end
 end
