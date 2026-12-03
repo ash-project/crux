@@ -22,12 +22,12 @@ defmodule Crux.Expression.RewriteRule.CommutativityLaw do
 
   @impl Crux.Expression.RewriteRule
   def walk(b(left and right)) do
-    [sorted_left, sorted_right] = :lists.sort([left, right])
+    [sorted_left, sorted_right] = Enum.sort([left, right])
     b(sorted_left and sorted_right)
   end
 
   def walk(b(left or right)) do
-    [sorted_left, sorted_right] = :lists.sort([left, right])
+    [sorted_left, sorted_right] = Enum.sort([left, right])
     b(sorted_left or sorted_right)
   end
 

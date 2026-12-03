@@ -106,7 +106,9 @@ defmodule Crux.Expression.RewriteRule do
   def apply(expression, rules) do
     acc_map = initialize_accumulator_map(rules)
 
-    :lists.foldl(&apply_chunk_with_reapplication/2, {expression, acc_map}, chunk_rules(rules))
+    rules
+    |> chunk_rules()
+    |> Enum.reduce({expression, acc_map}, &apply_chunk_with_reapplication/2)
   end
 
   @doc false
@@ -120,14 +122,10 @@ defmodule Crux.Expression.RewriteRule do
   @spec initialize_accumulator_map([rule_spec(variable, acc)]) :: acc_map(variable, acc)
         when variable: term(), acc: term()
   defp initialize_accumulator_map(rules) do
-    :lists.foldl(
-      fn rule_spec, acc_map ->
-        {identifier, initial_acc} = get_rule_identifier_and_initial_acc(rule_spec)
-        Map.put_new(acc_map, identifier, initial_acc)
-      end,
-      %{},
-      rules
-    )
+    Enum.reduce(rules, %{}, fn rule_spec, acc_map ->
+      {identifier, initial_acc} = get_rule_identifier_and_initial_acc(rule_spec)
+      Map.put_new(acc_map, identifier, initial_acc)
+    end)
   end
 
   @spec get_rule_identifier_and_initial_acc(rule_spec(variable, acc)) ::
@@ -241,24 +239,20 @@ defmodule Crux.Expression.RewriteRule do
   @spec chunk_rules([rule_spec(variable, acc)]) :: [[rule_spec(variable, acc)]]
         when variable: term(), acc: term()
   defp chunk_rules(rules) do
-    chunks =
-      :lists.foldl(
-        fn
-          rule, [] ->
-            [[rule]]
+    rules
+    |> Enum.reduce([], fn
+      rule, [] ->
+        [[rule]]
 
-          rule, [current_chunk | rest_chunks] = chunks ->
-            if can_chunk_with?(rule, hd(current_chunk)) do
-              [[rule | current_chunk] | rest_chunks]
-            else
-              [[rule] | chunks]
-            end
-        end,
-        [],
-        rules
-      )
-
-    :lists.reverse(:lists.map(&:lists.reverse/1, chunks))
+      rule, [current_chunk | rest_chunks] = chunks ->
+        if can_chunk_with?(rule, hd(current_chunk)) do
+          [[rule | current_chunk] | rest_chunks]
+        else
+          [[rule] | chunks]
+        end
+    end)
+    |> Enum.map(&Enum.reverse/1)
+    |> Enum.reverse()
   end
 
   @spec can_chunk_with?(rule_spec(variable, acc), rule_spec(variable, acc)) :: boolean()
@@ -294,7 +288,7 @@ defmodule Crux.Expression.RewriteRule do
 
   defp apply_chunk(rules, {expression, acc_map}) do
     # Multiple rules - compose them
-    walker_specs = :lists.map(&rule_to_walker_spec/1, rules)
+    walker_specs = Enum.map(rules, &rule_to_walker_spec/1)
     composed = compose_walker(walker_specs)
     type = get_rule_properties(hd(rules)).type
 
@@ -345,7 +339,7 @@ defmodule Crux.Expression.RewriteRule do
   @spec chunk_needs_reapplication?([rule_spec(variable, acc)]) :: boolean()
         when variable: term(), acc: term()
   defp chunk_needs_reapplication?(chunk) do
-    :lists.any(&get_rule_properties(&1).needs_reapplication?, chunk)
+    Enum.any?(chunk, &get_rule_properties(&1).needs_reapplication?)
   end
 
   @spec compose_walker([walker_fun]) ::
@@ -357,11 +351,9 @@ defmodule Crux.Expression.RewriteRule do
                             {Expression.t(variable), acc_map(variable, acc)})
   defp compose_walker(walker_specs) do
     fn expression, acc_map ->
-      :lists.foldl(
-        fn walker_func, {expr, current_acc_map} -> walker_func.(expr, current_acc_map) end,
-        {expression, acc_map},
-        walker_specs
-      )
+      Enum.reduce(walker_specs, {expression, acc_map}, fn walker_func, {expr, current_acc_map} ->
+        walker_func.(expr, current_acc_map)
+      end)
     end
   end
 

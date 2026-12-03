@@ -21,17 +21,23 @@ defmodule Crux.Expression.RewriteRule.IdempotentLaw do
 
   @impl Crux.Expression.RewriteRule
   def walk({op, left, right}) when op in [:and, :or] do
-    list = gather(left, op) ++ gather(right, op)
+    list =
+      left
+      |> gather(op)
+      |> Enum.concat(gather(right, op))
 
-    case Crux.Lists.uniq(list) do
+    uniq =
+      Enum.uniq(list)
+
+    case uniq do
       [single] ->
         single
 
-      [first | rest] = uniq ->
-        if length(list) == length(uniq) do
+      multiple ->
+        if Enum.count(list) == Enum.count(uniq) do
           {op, left, right}
         else
-          rebuild(rest, op, first)
+          Enum.reduce(multiple, &{op, &2, &1})
         end
     end
   end
@@ -43,7 +49,4 @@ defmodule Crux.Expression.RewriteRule.IdempotentLaw do
   end
 
   defp gather(other, _), do: [other]
-
-  defp rebuild([head | tail], op, acc), do: rebuild(tail, op, {op, acc, head})
-  defp rebuild([], _op, acc), do: acc
 end
