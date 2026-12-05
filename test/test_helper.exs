@@ -2,4 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-ExUnit.start()
+# Formal proofs in test/laws need Lean (via Elan) and take minutes to verify
+# uncached, so they only run on request: `mix test --only laws`.
+ExUnit.start(exclude: [:laws])
