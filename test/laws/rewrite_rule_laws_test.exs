@@ -43,7 +43,7 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   # lemmas and tactics behind these proofs live in `rewrite_rules/`.
   laws "rewrite rules preserve meaning" do
     postlude "rewrite_rules"
-    cutoff_impls Enumerable, except: [List, Map]
+    cutoff_impls Enumerable, except: [List]
     cutoff Enum.EmptyError
 
     law negation_law(expr, env),
