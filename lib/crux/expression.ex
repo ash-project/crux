@@ -26,9 +26,9 @@ defmodule Crux.Expression do
           | variable
 
   defguard is_operation(expr)
-           when (is_tuple(expr) and elem(expr, 0) == :and and tuple_size(expr) == 3) or
-                  (is_tuple(expr) and elem(expr, 0) == :or and tuple_size(expr) == 3) or
-                  (is_tuple(expr) and elem(expr, 0) == :not and tuple_size(expr) == 2)
+           when (is_tuple(expr) and tuple_size(expr) == 3 and elem(expr, 0) == :and) or
+                  (is_tuple(expr) and tuple_size(expr) == 3 and elem(expr, 0) == :or) or
+                  (is_tuple(expr) and tuple_size(expr) == 2 and elem(expr, 0) == :not)
 
   defguard is_variable(expr) when not is_operation(expr) and not is_boolean(expr)
 

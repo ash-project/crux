@@ -302,6 +302,11 @@ defmodule Crux.ExpressionTest do
       refute Expression.in_cnf?(b(not (:a or :b)))
       refute Expression.in_cnf?(b(not not :a))
     end
+
+    test "accepts the empty tuple as a variable" do
+      assert Expression.in_cnf?({})
+      assert Expression.in_cnf?(b({} or not {}))
+    end
   end
 
   describe inspect(&Expression.to_cnf/1) do
@@ -382,6 +387,10 @@ defmodule Crux.ExpressionTest do
     test "evaluates not expressions" do
       refute Expression.run(b(not :a), &%{a: true}[&1])
       assert Expression.run(b(not :a), &%{a: false}[&1])
+    end
+
+    test "evaluates the empty tuple as a variable" do
+      assert Expression.run({}, fn {} -> true end)
     end
 
     test "evaluates nand expressions" do
