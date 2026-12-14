@@ -12,6 +12,7 @@ defmodule Crux.Expression do
   """
 
   alias Crux.Expression.RewriteRule
+  alias Crux.Expression.Walk
 
   @typedoc """
   Represents an expression.
@@ -354,28 +355,7 @@ defmodule Crux.Expression do
           fun :: walker_stateful(variable, acc)
         ) :: {t(variable), acc}
         when variable: term(), acc: term()
-  def prewalk(expression, acc, fun) do
-    {expression, acc} = fun.(expression, acc)
-
-    case expression do
-      b(left and right) ->
-        {left, acc} = prewalk(left, acc, fun)
-        {right, acc} = prewalk(right, acc, fun)
-        {b(left and right), acc}
-
-      b(left or right) ->
-        {left, acc} = prewalk(left, acc, fun)
-        {right, acc} = prewalk(right, acc, fun)
-        {b(left or right), acc}
-
-      b(not value) ->
-        {value, acc} = prewalk(value, acc, fun)
-        {b(not value), acc}
-
-      other ->
-        {other, acc}
-    end
-  end
+  defdelegate prewalk(expression, acc, fun), to: Walk
 
   @doc """
   Performs a depth-first, post-order traversal of the expression.
@@ -434,28 +414,7 @@ defmodule Crux.Expression do
           fun :: walker_stateful(variable, acc)
         ) :: {t(variable), acc}
         when variable: term(), acc: term()
-  def postwalk(expression, acc, fun)
-
-  def postwalk(b(left and right), acc, fun) do
-    {left, acc} = postwalk(left, acc, fun)
-    {right, acc} = postwalk(right, acc, fun)
-    fun.(b(left and right), acc)
-  end
-
-  def postwalk(b(left or right), acc, fun) do
-    {left, acc} = postwalk(left, acc, fun)
-    {right, acc} = postwalk(right, acc, fun)
-    fun.(b(left or right), acc)
-  end
-
-  def postwalk(b(not value), acc, fun) do
-    {value, acc} = postwalk(value, acc, fun)
-    fun.(b(not value), acc)
-  end
-
-  def postwalk(expression, acc, fun) do
-    fun.(expression, acc)
-  end
+  defdelegate postwalk(expression, acc, fun), to: Walk
 
   @doc """
   Checks if an expression is in Conjunctive Normal Form (CNF).
