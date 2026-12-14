@@ -348,7 +348,7 @@ theorem walker_neg (k : Nat) (x w : Term) (hw : NegationLaw.«walk/1» x = .ok w
   simp only [Erlang.erlang.«apply/3», Term.properList?, bind, Except.bind, Option.map, NEG, List.length, r,
     A0_get (.atom "Elixir.Crux.Expression.RewriteRule.NegationLaw") (by simp [NEG, DEM, DIS]),
     ]
-  simp [Elixir.Enum.«Elixir.Crux.Expression.RewriteRule.NegationLaw:walk_stateful/2», NegationLaw.«walk_stateful/2»,
+  simp [Elixir.Crux.Expression.RewriteRule.«Elixir.Crux.Expression.RewriteRule.NegationLaw:walk_stateful/2», NegationLaw.«walk_stateful/2»,
     hw, Erlang.erlang.«is_map/1», A0, NEG, DEM, DIS, Erlang.maps.«put/3», Term.mapPut]
 
 theorem walker_dem (k : Nat) (x w : Term) (hw : DeMorgansLaw.«walk/1» x = .ok w) :
@@ -362,7 +362,7 @@ theorem walker_dem (k : Nat) (x w : Term) (hw : DeMorgansLaw.«walk/1» x = .ok 
   simp only [Erlang.erlang.«apply/3», Term.properList?, bind, Except.bind, Option.map, DEM, List.length, r,
     A0_get (.atom "Elixir.Crux.Expression.RewriteRule.DeMorgansLaw") (by simp [NEG, DEM, DIS]),
     ]
-  simp [Elixir.Enum.«Elixir.Crux.Expression.RewriteRule.DeMorgansLaw:walk_stateful/2», DeMorgansLaw.«walk_stateful/2»,
+  simp [Elixir.Crux.Expression.RewriteRule.«Elixir.Crux.Expression.RewriteRule.DeMorgansLaw:walk_stateful/2», DeMorgansLaw.«walk_stateful/2»,
     hw, Erlang.erlang.«is_map/1», A0, NEG, DEM, DIS, Erlang.maps.«put/3», Term.mapPut]
 
 theorem walker_dis (k : Nat) (x w : Term) (hw : DistributiveLaw.«walk/1» x = .ok w) :
@@ -376,7 +376,7 @@ theorem walker_dis (k : Nat) (x w : Term) (hw : DistributiveLaw.«walk/1» x = .
   simp only [Erlang.erlang.«apply/3», Term.properList?, bind, Except.bind, Option.map, DIS, List.length, r,
     A0_get (.atom "Elixir.Crux.Expression.RewriteRule.DistributiveLaw") (by simp [NEG, DEM, DIS]),
     ]
-  simp [Elixir.Enum.«Elixir.Crux.Expression.RewriteRule.DistributiveLaw:walk_stateful/2», DistributiveLaw.«walk_stateful/2»,
+  simp [Elixir.Crux.Expression.RewriteRule.«Elixir.Crux.Expression.RewriteRule.DistributiveLaw:walk_stateful/2», DistributiveLaw.«walk_stateful/2»,
     hw, Erlang.erlang.«is_map/1», A0, NEG, DEM, DIS, Erlang.maps.«put/3», Term.mapPut]
 
 

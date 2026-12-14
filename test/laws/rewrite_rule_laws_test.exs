@@ -7,6 +7,7 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
+  import Crux.Laws.DynamicRules, only: [dynamic_rules: 1]
   import Crux.Laws.Reference, only: [eval: 2]
 
   alias Crux.Expression
@@ -37,18 +38,21 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     cutoff Range
 
     # `RewriteRule.apply/2` calls each rule through its module name.
-    dynamic &NegationLaw.walk_stateful/2
-    dynamic &NegationLaw.exclusive?/0
-    dynamic &NegationLaw.type/0
-    dynamic &NegationLaw.needs_reapplication?/0
-    dynamic &DeMorgansLaw.walk_stateful/2
-    dynamic &DeMorgansLaw.exclusive?/0
-    dynamic &DeMorgansLaw.type/0
-    dynamic &DeMorgansLaw.needs_reapplication?/0
-    dynamic &DistributiveLaw.walk_stateful/2
-    dynamic &DistributiveLaw.exclusive?/0
-    dynamic &DistributiveLaw.type/0
-    dynamic &DistributiveLaw.needs_reapplication?/0
+    dynamic_rules([
+      AbsorptionLaw,
+      AnnihilatorLaw,
+      AssociativityLaw,
+      ComplementLaw,
+      ConsensusTheorem,
+      DeMorgansLaw,
+      DistributiveLaw,
+      DistributivityBasedSimplificationLaw,
+      IdempotentLaw,
+      IdentityLaw,
+      NegationLaw,
+      TautologyLaw,
+      UnitResolution
+    ])
 
     law negation_law(expr, env),
       ensures: eval(NegationLaw.walk(expr), env) == eval(expr, env),
@@ -108,5 +112,12 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     law to_cnf_preserves_meaning(expr, env),
       ensures: eval(Expression.to_cnf(expr), env) == eval(expr, env),
       proof: ~LEAN"exact to_cnf_law expr env"
+
+    # `simplify/1` applies the simplification rules above to the whole
+    # expression, rerunning them together until nothing changes. It returns,
+    # for every term, and means what its input means.
+    law simplify_preserves_meaning(expr, env),
+      ensures: eval(Expression.simplify(expr), env) == eval(expr, env),
+      proof: ~LEAN"exact simplify_law expr env"
   end
 end
