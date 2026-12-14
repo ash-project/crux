@@ -12,6 +12,7 @@ defmodule Crux.Expression.RewriteRule do
   """
 
   alias Crux.Expression
+  alias Crux.Expression.Walk
 
   @type t() :: module()
   @type rule_options() :: [
@@ -293,8 +294,8 @@ defmodule Crux.Expression.RewriteRule do
     type = get_rule_properties(hd(rules)).type
 
     case type do
-      :prewalk -> apply_walker(expression, acc_map, composed, &Expression.prewalk/3)
-      :postwalk -> apply_walker(expression, acc_map, composed, &Expression.postwalk/3)
+      :prewalk -> apply_walker(expression, acc_map, composed, &Walk.prewalk/3)
+      :postwalk -> apply_walker(expression, acc_map, composed, &Walk.postwalk/3)
     end
   end
 
@@ -310,8 +311,8 @@ defmodule Crux.Expression.RewriteRule do
     type = get_rule_properties(rule).type
 
     case type do
-      :prewalk -> Expression.prewalk(expression, acc_map, walker_fun)
-      :postwalk -> Expression.postwalk(expression, acc_map, walker_fun)
+      :prewalk -> Walk.prewalk(expression, acc_map, walker_fun)
+      :postwalk -> Walk.postwalk(expression, acc_map, walker_fun)
     end
   end
 
