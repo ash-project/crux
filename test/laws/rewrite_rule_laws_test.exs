@@ -113,6 +113,10 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
       ensures: eval(Expression.to_cnf(expr), env) == eval(expr, env),
       proof: ~LEAN"exact to_cnf_law expr env"
 
+    law to_cnf_is_in_cnf(expr),
+      ensures: Expression.in_cnf?(Expression.to_cnf(expr)),
+      proof: ~LEAN"exact to_cnf_in_cnf_law expr"
+
     # `simplify/1` applies the simplification rules above to the whole
     # expression, rerunning them together until nothing changes. It returns,
     # for every term, and means what its input means.
