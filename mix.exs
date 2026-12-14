@@ -19,6 +19,7 @@ defmodule Crux.MixProject do
       version: @version,
       elixir: "~> 1.12",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       package: package(),
       deps: deps(),
       docs: &docs/0,
@@ -31,6 +32,9 @@ defmodule Crux.MixProject do
   def application do
     []
   end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_env), do: ["lib"]
 
   defp docs do
     [
