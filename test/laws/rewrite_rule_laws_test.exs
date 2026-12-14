@@ -47,55 +47,55 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     cutoff Enum.EmptyError
 
     law negation_law(expr, env),
-      expects: eval(NegationLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(NegationLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (negation_sound expr env)"
 
     law identity_law(expr, env),
-      expects: eval(IdentityLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(IdentityLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (identity_sound expr env)"
 
     law annihilator_law(expr, env),
-      expects: eval(AnnihilatorLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(AnnihilatorLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (annihilator_sound expr env)"
 
     law absorption_law(expr, env),
-      expects: eval(AbsorptionLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(AbsorptionLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (absorption_sound expr env)"
 
     law associativity_law(expr, env),
-      expects: eval(AssociativityLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(AssociativityLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (associativity_sound expr env)"
 
     law distributivity_based_simplification_law(expr, env),
-      expects: eval(DistributivityBasedSimplificationLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(DistributivityBasedSimplificationLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (distributivity_based_simplification_sound expr env)"
 
     law complement_law(expr, env),
-      expects: eval(ComplementLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(ComplementLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (complement_sound expr env)"
 
     law tautology_law(expr, env),
-      expects: eval(TautologyLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(TautologyLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (tautology_sound expr env)"
 
     law consensus_theorem(expr, env),
-      expects: eval(ConsensusTheorem.walk(expr), env) == eval(expr, env),
+      ensures: eval(ConsensusTheorem.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (consensus_theorem_sound expr env)"
 
     law unit_resolution(expr, env),
-      expects: eval(UnitResolution.walk(expr), env) == eval(expr, env),
+      ensures: eval(UnitResolution.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (unit_resolution_sound expr env)"
 
     law de_morgans_law(expr, env),
-      expects: eval(DeMorgansLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(DeMorgansLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (de_morgans_sound expr env)"
 
     law distributive_law(expr, env),
-      expects: eval(DistributiveLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(DistributiveLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact law_of (distributive_sound expr env)"
 
     law idempotent_law(expr, env),
-      expects: eval(IdempotentLaw.walk(expr), env) == eval(expr, env),
+      ensures: eval(IdempotentLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact idempotent_law_holds expr env"
   end
 end
