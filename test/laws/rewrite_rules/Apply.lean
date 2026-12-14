@@ -501,34 +501,46 @@ theorem to_cnf_of {k : Nat} {e s1 s2 r A : Term}
     Erlang.erlang.«is_list/1», Erlang.erlang.«is_function/2»]
 
 
+/-- What `to_cnf/1` returns: a negation pass, then De Morgan's and then
+negation with distribution, each rerun until nothing changes. -/
+noncomputable def cnfOf (e : Term) : Term :=
+  let e1 := pw fNeg e
+  let e2 := loop (pw fDem) (mDM e1) e1
+  loop (pw fND) (mND e2) e2
+
+/-- `to_cnf/1` returns `cnfOf`, at any depth past a bound set by its input. -/
+theorem to_cnf_eq (e : Term) : ∃ bound, ∀ depth, bound ≤ depth →
+    Elixir.Crux.Expression.«to_cnf/1» (DT depth) e = .ok (cnfOf e) := by
+  let e1 := pw fNeg e
+  let e2 := loop (pw fDem) (mDM e1) e1
+  refine ⟨mDM e1 + mND e2 + 6, fun depth hd => ?_⟩
+  obtain ⟨k, rfl⟩ : ∃ k, depth = k + 4 := ⟨depth - 4, by omega⟩
+  refine to_cnf_of (s1 := .tuple #[e1, A0]) (s2 := .tuple #[e2, A0]) (A := A0) ?_ ?_ ?_
+  · exact reapply_once (apply_neg (k + 1) e) (needs_neg k)
+  · exact reapply_eq (c := 2) (fun d hd x => by
+        obtain ⟨j, rfl⟩ : ∃ j, d = j + 1 := ⟨d - 1, by omega⟩
+        exact apply_dem j x)
+      (fun x => (pw_good mDM_mono fDem_good x).2)
+      (fun d hd => by obtain ⟨j, rfl⟩ : ∃ j, d = j + 2 := ⟨d - 2, by omega⟩; exact needs_dem j)
+      (mDM e1) e1 (k + 2) (Nat.le_refl _) (by omega)
+  · exact reapply_eq (c := 4) (fun d hd x => by
+        obtain ⟨j, rfl⟩ : ∃ j, d = j + 4 := ⟨d - 4, by omega⟩
+        exact apply_nd j x)
+      (fun x => (pw_good mND_mono fND_good x).2)
+      (fun d hd => by obtain ⟨j, rfl⟩ : ∃ j, d = j + 2 := ⟨d - 2, by omega⟩; exact needs_nd j)
+      (mND e2) e2 (k + 2) (Nat.le_refl _) (by omega)
+
 /-- `to_cnf/1` returns, at any depth past a bound set by its input, and means
 what its input means. -/
 theorem to_cnf_sound (e : Term) : ∃ bound, ∀ depth, bound ≤ depth →
     ∃ r, Elixir.Crux.Expression.«to_cnf/1» (DT depth) e = .ok r ∧ ∀ env, ev r env = ev e env := by
-  let e1 := pw fNeg e
-  let e2 := loop (pw fDem) (mDM e1) e1
-  let e3 := loop (pw fND) (mND e2) e2
-  refine ⟨mDM e1 + mND e2 + 6, fun depth hd => ⟨e3, ?_, fun env => ?_⟩⟩
-  · obtain ⟨k, rfl⟩ : ∃ k, depth = k + 4 := ⟨depth - 4, by omega⟩
-    refine to_cnf_of (s1 := .tuple #[e1, A0]) (s2 := .tuple #[e2, A0]) (A := A0) ?_ ?_ ?_
-    · exact reapply_once (apply_neg (k + 1) e) (needs_neg k)
-    · exact reapply_eq (c := 2) (fun d hd x => by
-          obtain ⟨j, rfl⟩ : ∃ j, d = j + 1 := ⟨d - 1, by omega⟩
-          exact apply_dem j x)
-        (fun x => (pw_good mDM_mono fDem_good x).2)
-        (fun d hd => by obtain ⟨j, rfl⟩ : ∃ j, d = j + 2 := ⟨d - 2, by omega⟩; exact needs_dem j)
-        (mDM e1) e1 (k + 2) (Nat.le_refl _) (by omega)
-    · exact reapply_eq (c := 4) (fun d hd x => by
-          obtain ⟨j, rfl⟩ : ∃ j, d = j + 4 := ⟨d - 4, by omega⟩
-          exact apply_nd j x)
-        (fun x => (pw_good mND_mono fND_good x).2)
-        (fun d hd => by obtain ⟨j, rfl⟩ : ∃ j, d = j + 2 := ⟨d - 2, by omega⟩; exact needs_nd j)
-        (mND e2) e2 (k + 2) (Nat.le_refl _) (by omega)
-  · show ev (loop (pw fND) (mND e2) e2) env = ev e env
-    rw [loop_ev (fun x env => (pw_good mND_mono fND_good x).1 env)]
-    show ev (loop (pw fDem) (mDM e1) e1) env = ev e env
-    rw [loop_ev (fun x env => (pw_good mDM_mono fDem_good x).1 env)]
-    exact (pw_good mND_mono fNeg_good e).1 env
+  obtain ⟨bound, h⟩ := to_cnf_eq e
+  refine ⟨bound, fun depth hd => ⟨cnfOf e, h depth hd, fun env => ?_⟩⟩
+  show ev (loop (pw fND) _ _) env = ev e env
+  rw [loop_ev (fun x env => (pw_good mND_mono fND_good x).1 env)]
+  show ev (loop (pw fDem) _ _) env = ev e env
+  rw [loop_ev (fun x env => (pw_good mDM_mono fDem_good x).1 env)]
+  exact (pw_good mND_mono fNeg_good e).1 env
 
 theorem to_cnf_law (expr env : Term) : ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
     Lynx.apply «to_cnf_preserves_meaning:ensures/2» Erlang.program.fun_table depth expr env = .ok Term.true := by
