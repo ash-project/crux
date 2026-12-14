@@ -34,7 +34,7 @@ defmodule Crux.Expression.RewriteRule.IdempotentLaw do
         single
 
       multiple ->
-        if Enum.count(list) == Enum.count(uniq) do
+        if length(list) == length(uniq) do
           {op, left, right}
         else
           Enum.reduce(multiple, &{op, &2, &1})
