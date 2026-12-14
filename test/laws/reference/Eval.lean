@@ -5,11 +5,11 @@
 module
 
 public import Lynx
-public import Elixir.Crux.Laws.RewriteRuleLawsTest
+public import Elixir.Crux.Laws.Reference
 
 /-!
-Foundations for the rewrite-rule laws: the reference semantics `eval/2` from
-`rewrite_rule_laws_test.exs` always returns a boolean, and it gives the same
+Foundations shared by the laws: the reference semantics `eval/2` from
+`test/support/laws/reference.ex` always returns a boolean, and it gives the same
 answer for terms that are exactly equal (`=:=`), which is what rule patterns
 with repeated variables compare by. `ev` names that boolean so that laws
 become boolean identities.
@@ -19,7 +19,7 @@ become boolean identities.
 
 open Lynx
 
-namespace Elixir.Crux.Laws.RewriteRuleLawsTest
+namespace Elixir.Crux.Laws.Reference
 
 /-- An Elixir boolean. -/
 def B (b : Bool) : Term := if b then .atom "true" else .atom "false"
@@ -208,12 +208,4 @@ theorem ev_congr {x y : Term} (env : Term) (h : CE x y) : ev x env = ev y env :=
 theorem CE_of_guard {x y : Term} (h : Term.equalExact (Term.fuel x y) x y = true) : CE x y := by
   unfold CE; simpa [Term.equalExact_eq_decide] using h
 
-/-- Every rule law: `walk` returns some `w` that evaluates like the input. -/
-theorem law_of {walk : Term → Except Exception Term} {e env : Term}
-    (h : ∃ w, walk e = .ok w ∧ ev w env = ev e env) :
-    (do let x ← walk e; let a ← «eval/2» x env; let b ← «eval/2» e env; Erlang.erlang.«==/2» a b) =
-      .ok Term.true := by
-  obtain ⟨w, hw, he⟩ := h
-  simp [hw, eval_eq, he]
-
-end Elixir.Crux.Laws.RewriteRuleLawsTest
+end Elixir.Crux.Laws.Reference

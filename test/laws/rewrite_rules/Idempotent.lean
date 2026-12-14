@@ -4,7 +4,8 @@
 
 module
 
-public import Eval
+public import Rules
+public import Elixir.Crux.Laws.RewriteRuleLawsTest
 public import Erlang.program
 public meta import Lean
 
@@ -23,6 +24,8 @@ table entries, so the law holds at every call depth.
 open Lynx
 
 namespace Elixir.Crux.Laws.RewriteRuleLawsTest
+
+open Elixir.Crux.Laws.Reference
 
 /-- The identity closure `Enum.uniq/1` passes to `uniq_by/2`. -/
 def uniqFun : Term := .function false "Elixir.Enum" "-uniq/1-fun-0-" 1 #[]

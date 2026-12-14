@@ -7,6 +7,8 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
+  import Crux.Laws.Reference, only: [eval: 2]
+
   alias Crux.Expression.RewriteRule.AbsorptionLaw
   alias Crux.Expression.RewriteRule.AnnihilatorLaw
   alias Crux.Expression.RewriteRule.AssociativityLaw
@@ -24,25 +26,11 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   # The first, uncached verification of these proofs takes several minutes.
   @moduletag timeout: :infinity
 
-  # Reference semantics. A variable is true exactly when it appears in `env`.
-  # Variables are matched exactly (`=:=`), as the rewrite rules' patterns do.
-  # Laws range over every term, so variables of any shape are covered.
-  def eval({:and, left, right}, env), do: eval(left, env) and eval(right, env)
-  def eval({:or, left, right}, env), do: eval(left, env) or eval(right, env)
-  def eval({:not, expr}, env), do: not eval(expr, env)
-  def eval(true, _env), do: true
-  def eval(false, _env), do: false
-  def eval(variable, env), do: member?(variable, env)
-
-  defp member?(variable, [variable | _]), do: true
-  defp member?(variable, [_ | rest]), do: member?(variable, rest)
-  defp member?(_variable, _), do: false
-
   # Each rule's `walk/1` is a local rewrite: applied to any expression,
   # the result means the same thing under every assignment. The shared
   # lemmas and tactics behind these proofs live in `rewrite_rules/`.
   laws "rewrite rules preserve meaning" do
-    postlude "rewrite_rules"
+    postlude ["reference", "rewrite_rules"]
     cutoff_impls Enumerable, except: [List]
     cutoff Enum.EmptyError
 

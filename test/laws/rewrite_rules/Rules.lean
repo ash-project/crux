@@ -5,6 +5,7 @@
 module
 
 public import Eval
+public import Elixir.Crux.Laws.RewriteRuleLawsTest
 public meta import Lean
 
 /-!
@@ -18,6 +19,16 @@ closes every branch as a boolean identity over the subexpressions' `ev` values.
 open Lynx
 
 namespace Elixir.Crux.Laws.RewriteRuleLawsTest
+
+open Elixir.Crux.Laws.Reference
+
+/-- Every rule law: `walk` returns some `w` that evaluates like the input. -/
+theorem law_of {walk : Term → Except Exception Term} {e env : Term}
+    (h : ∃ w, walk e = .ok w ∧ ev w env = ev e env) :
+    (do let x ← walk e; let a ← «eval/2» x env; let b ← «eval/2» e env; Erlang.erlang.«==/2» a b) =
+      .ok Term.true := by
+  obtain ⟨w, hw, he⟩ := h
+  simp [hw, eval_eq, he]
 open Lean Elab Tactic Meta in
 /-- Splits on every `ev _ _` in the goal, then closes the boolean cases. -/
 meta partial def evCases : TacticM Unit := do
