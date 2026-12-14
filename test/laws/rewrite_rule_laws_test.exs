@@ -9,6 +9,7 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
 
   import Crux.Laws.Reference, only: [eval: 2]
 
+  alias Crux.Expression
   alias Crux.Expression.RewriteRule.AbsorptionLaw
   alias Crux.Expression.RewriteRule.AnnihilatorLaw
   alias Crux.Expression.RewriteRule.AssociativityLaw
@@ -33,6 +34,21 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     postlude ["reference", "rewrite_rules"]
     cutoff_impls Enumerable, except: [List]
     cutoff Enum.EmptyError
+    cutoff Range
+
+    # `RewriteRule.apply/2` calls each rule through its module name.
+    dynamic &NegationLaw.walk_stateful/2
+    dynamic &NegationLaw.exclusive?/0
+    dynamic &NegationLaw.type/0
+    dynamic &NegationLaw.needs_reapplication?/0
+    dynamic &DeMorgansLaw.walk_stateful/2
+    dynamic &DeMorgansLaw.exclusive?/0
+    dynamic &DeMorgansLaw.type/0
+    dynamic &DeMorgansLaw.needs_reapplication?/0
+    dynamic &DistributiveLaw.walk_stateful/2
+    dynamic &DistributiveLaw.exclusive?/0
+    dynamic &DistributiveLaw.type/0
+    dynamic &DistributiveLaw.needs_reapplication?/0
 
     law negation_law(expr, env),
       ensures: eval(NegationLaw.walk(expr), env) == eval(expr, env),
@@ -85,5 +101,12 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     law idempotent_law(expr, env),
       ensures: eval(IdempotentLaw.walk(expr), env) == eval(expr, env),
       proof: ~LEAN"exact idempotent_law_holds expr env"
+
+    # `to_cnf/1` applies the rules above to the whole expression, rerunning
+    # De Morgan's and the distributive law until nothing changes. It
+    # returns, for every term, and means what its input means.
+    law to_cnf_preserves_meaning(expr, env),
+      ensures: eval(Expression.to_cnf(expr), env) == eval(expr, env),
+      proof: ~LEAN"exact to_cnf_law expr env"
   end
 end
