@@ -39,12 +39,12 @@ theorem CE_refl (x : Term) : CE x x := Term.compareExact_self x
 theorem uniq_list_spec (D : Dispatcher) (hU : ∀ x, D.pure uniqFun #[x] = .ok x) (xs : List Term) :
     ∀ entries : List (Term × Term), AllTrue entries → ∃ us,
       Elixir.Enum.«uniq_list/3» D (Term.list xs) (.map entries) uniqFun = .ok (Term.list us) ∧
-        (∀ y ∈ us, y ∈ xs) ∧
+        us.Sublist xs ∧
         (∀ x ∈ xs, (∃ y ∈ us, CE x y) ∨ Term.mapLookup entries x ≠ none) := by
   induction xs with
   | nil =>
     intro entries _
-    exact ⟨[], by rw [Elixir.Enum.«uniq_list/3».eq_def]; rfl, by simp, by simp⟩
+    exact ⟨[], by rw [Elixir.Enum.«uniq_list/3».eq_def]; rfl, List.Sublist.slnil, by simp⟩
   | cons x xs ih =>
     intro entries all
     rw [Elixir.Enum.«uniq_list/3».eq_def]
@@ -58,10 +58,7 @@ theorem uniq_list_spec (D : Dispatcher) (hU : ∀ x, D.pure uniqFun #[x] = .ok x
         · exact all q)
       refine ⟨x :: us, ?_, ?_, ?_⟩
       · simp [miss, Erlang.erlang.«is_map/1», Erlang.maps.«put/3», Term.true, hu]
-      · intro y hy
-        rcases List.mem_cons.mp hy with rfl | hy
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (sub y hy)
+      · exact sub.cons₂ x
       · intro x' hx'
         rcases List.mem_cons.mp hx' with rfl | hx'
         · exact Or.inl ⟨x', List.mem_cons_self, CE_refl x'⟩
@@ -73,7 +70,7 @@ theorem uniq_list_spec (D : Dispatcher) (hU : ∀ x, D.pure uniqFun #[x] = .ok x
               exact Or.inl ⟨x, List.mem_cons_self, c⟩
             · exact Or.inr key
     · obtain ⟨us, hu, sub, cov⟩ := ih entries all
-      refine ⟨us, ?_, fun y hy => List.mem_cons_of_mem _ (sub y hy), ?_⟩
+      refine ⟨us, ?_, sub.cons x, ?_⟩
       · simp [hit, hu]
       · intro x' hx'
         rcases List.mem_cons.mp hx' with rfl | hx'
@@ -100,14 +97,9 @@ theorem length_list (zs : List Term) : Erlang.erlang.«length/1» (Term.list zs)
   | nil => rfl
   | cons z zs ih => simp [Erlang.erlang.«length/1», ih]
 
-theorem count_spec (D : Dispatcher) (xs : List Term) :
-    Elixir.Enum.«count/1» D (Term.list xs) = .ok (.integer xs.length) := by
-  rw [Elixir.Enum.«count/1».eq_def]
-  simp [is_list_list, length_list]
-
 theorem uniq_spec (D : Dispatcher) (hU : ∀ x, D.pure uniqFun #[x] = .ok x) (xs : List Term) :
     ∃ us, Elixir.Enum.«uniq/1» D (Term.list xs) = .ok (Term.list us) ∧
-      (∀ y ∈ us, y ∈ xs) ∧ (∀ x ∈ xs, ∃ y ∈ us, CE x y) := by
+      us.Sublist xs ∧ (∀ x ∈ xs, ∃ y ∈ us, CE x y) := by
   obtain ⟨us, hu, sub, cov⟩ := uniq_list_spec D hU xs [] (by intro q; simp [Term.mapLookup])
   refine ⟨us, ?_, sub, fun x hx => (cov x hx).resolve_right (by simp [Term.mapLookup])⟩
   show Elixir.Enum.«uniq_by/2» D (Term.list xs) uniqFun = _
@@ -227,8 +219,8 @@ macro "idempotent_core" : tactic => `(tactic| (
   obtain ⟨ys, hy, ny, ey⟩ := gather_spec env r (opAtom isAnd) isAnd rfl
   obtain ⟨us, hu, sub, cov⟩ := uniq_spec D hU (xs ++ ys)
   have sem : opL isAnd env us = ev (.tuple ⟨[opAtom isAnd, l, r]⟩) env := by
-    rw [opL_congr isAnd env sub cov, opL_append, ex, ey, ev_op]
-  simp only [hx, hy, concat_spec, hu, count_spec, bind, Except.bind]
+    rw [opL_congr isAnd env (fun y hy => sub.subset hy) cov, opL_append, ex, ey, ev_op]
+  simp only [hx, hy, concat_spec, hu, length_list, bind, Except.bind]
   rcases us with _ | ⟨s, _ | ⟨s2, t⟩⟩
   · exfalso
     obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil xs nx
