@@ -449,7 +449,7 @@ defmodule Crux.Expression do
     check_cnf_structure(expr, :conjunction)
   end
 
-  @spec check_cnf_structure(expression :: t(variable), level :: :conjunction | :clause | :literal) ::
+  @spec check_cnf_structure(expression :: t(variable), level :: :conjunction | :literal) ::
           boolean()
         when variable: term()
   # Check if expression follows CNF structure
@@ -459,8 +459,9 @@ defmodule Crux.Expression do
   end
 
   defp check_cnf_structure(b(left or right), :conjunction) do
-    # If we see OR at conjunction level, check it as a clause
-    check_cnf_structure(b(left or right), :clause)
+    # An OR at conjunction level is a clause, so both sides must be literals
+    # or clauses
+    check_cnf_structure(left, :literal) and check_cnf_structure(right, :literal)
   end
 
   defp check_cnf_structure(expr, :conjunction) when is_literal(expr) do
@@ -471,16 +472,6 @@ defmodule Crux.Expression do
   defp check_cnf_structure(b(not expr), :conjunction) when is_literal(expr) do
     # Negated literals at conjunction level are fine
     true
-  end
-
-  defp check_cnf_structure(b(left or right), :clause) do
-    # In a clause, both sides must be literals
-    check_cnf_structure(left, :literal) and check_cnf_structure(right, :literal)
-  end
-
-  defp check_cnf_structure(expr, :clause) do
-    # Single item in clause must be a literal
-    check_cnf_structure(expr, :literal)
   end
 
   defp check_cnf_structure(expr, :literal) when is_literal(expr) do
