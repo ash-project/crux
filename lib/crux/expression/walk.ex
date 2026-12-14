@@ -10,6 +10,15 @@ defmodule Crux.Expression.Walk do
 
   import Crux.Expression, only: [b: 1]
 
+  alias Crux.Expression
+
+  @doc "See `Crux.Expression.prewalk/3`."
+  @spec prewalk(
+          expression :: Expression.t(variable),
+          acc,
+          fun :: Expression.walker_stateful(variable, acc)
+        ) :: {Expression.t(variable), acc}
+        when variable: term(), acc: term()
   def prewalk(expression, acc, fun) do
     {expression, acc} = fun.(expression, acc)
 
@@ -33,6 +42,13 @@ defmodule Crux.Expression.Walk do
     end
   end
 
+  @doc "See `Crux.Expression.postwalk/3`."
+  @spec postwalk(
+          expression :: Expression.t(variable),
+          acc,
+          fun :: Expression.walker_stateful(variable, acc)
+        ) :: {Expression.t(variable), acc}
+        when variable: term(), acc: term()
   def postwalk(expression, acc, fun)
 
   def postwalk(b(left and right), acc, fun) do
