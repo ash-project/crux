@@ -370,7 +370,9 @@ defmodule Crux.Expression.RewriteRule do
 
       @impl unquote(__MODULE__)
       def walk_stateful(expression, acc) do
-        unquote(__MODULE__).default_walk_stateful(__MODULE__, expression, acc)
+        # Inlined `default_walk_stateful/3`, so rules don't call back into
+        # this module, which calls them.
+        {walk(expression), acc}
       end
 
       @impl unquote(__MODULE__)
