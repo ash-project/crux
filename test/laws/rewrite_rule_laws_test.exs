@@ -14,6 +14,7 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
   alias Crux.Expression.RewriteRule.AbsorptionLaw
   alias Crux.Expression.RewriteRule.AnnihilatorLaw
   alias Crux.Expression.RewriteRule.AssociativityLaw
+  alias Crux.Expression.RewriteRule.CommutativityLaw
   alias Crux.Expression.RewriteRule.ComplementLaw
   alias Crux.Expression.RewriteRule.ConsensusTheorem
   alias Crux.Expression.RewriteRule.DeMorgansLaw
@@ -36,12 +37,14 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     cutoff_impls Enumerable, except: [List]
     cutoff Enum.EmptyError
     cutoff Range
+    cutoff &Enum.sort/2
 
     # `RewriteRule.apply/2` calls each rule through its module name.
     dynamic_rules([
       AbsorptionLaw,
       AnnihilatorLaw,
       AssociativityLaw,
+      CommutativityLaw,
       ComplementLaw,
       ConsensusTheorem,
       DeMorgansLaw,
@@ -123,5 +126,27 @@ defmodule Crux.Laws.RewriteRuleLawsTest do
     law simplify_preserves_meaning(expr, env),
       ensures: eval(Expression.simplify(expr), env) == eval(expr, env),
       proof: ~LEAN"exact simplify_law expr env"
+
+    law commutativity_law(expr, env),
+      ensures: eval(CommutativityLaw.walk(expr), env) == eval(expr, env),
+      proof: ~LEAN"exact law_of (commutativity_sound expr env)"
+
+    # `balance/1` applies `CommutativityLaw` once to the whole expression,
+    # sorting the operands of every `and` and `or`. It means what its input
+    # means, a second pass changes nothing, and swapping the operands of the
+    # root gives the same result.
+    law balance_preserves_meaning(expr, env),
+      ensures: eval(Expression.balance(expr), env) == eval(expr, env),
+      proof: ~LEAN"exact balance_law expr env"
+
+    law balance_is_idempotent(expr),
+      ensures: Expression.balance(Expression.balance(expr)) == Expression.balance(expr),
+      proof: ~LEAN"exact balance_idempotent_law expr"
+
+    law balance_ignores_operand_order(left, right),
+      ensures:
+        Expression.balance({:and, left, right}) == Expression.balance({:and, right, left}) and
+          Expression.balance({:or, left, right}) == Expression.balance({:or, right, left}),
+      proof: ~LEAN"exact balance_swap_law left right"
   end
 end
